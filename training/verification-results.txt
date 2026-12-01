@@ -1,0 +1,98 @@
+VERIFICATION RESULTS - patients.php request trace
+Request : GET /public/patients.php?q=Chua&status=pending
+User    : admin_sunrise (tenant_id = 1)
+Date    : 2026-12-01
+Runtime : PHP 8.3.37 CLI (local). No Docker or database was available, so PHP 5.6 was not run.
+Method  : A test harness replaced mysql_* and each() with stubs that record the SQL instead of
+          running it, then ran the real public/patients.php with a tenant 1 session.
+          Harness (scratch, not app code):
+          /private/tmp/claude-501/-Users-strateq-Documents-MyPlayground-php-claude/35e2f8df-78dd-4423-bca7-0f8a9b0f17d1/scratchpad/harness.php
+
+======================================================================
+CHECK 1 - Was authentication (require_login, current_tenant_id) traced accurately?
+======================================================================
+Verdict: YES (partly verified)
+
+Code read and confirmed:
+  - includes/auth.php:6-8    starts a session if none exists
+  - includes/auth.php:38-43  require_login() redirects to index.php if user_id or tenant_id
+                             is missing from the session
+  - includes/auth.php:45-47  current_tenant_id() returns (int)$_SESSION['tenant_id'], or 0
+  - public/patients.php:13   require_login() is called
+  - public/patients.php:15   $tenant_id = current_tenant_id()
+
+Run result:
+  - With session tenant_id=1, the page rendered "Patients Directory (Clinic Tenant #1)".
+
+Not yet verified:
+  - Logged-out case: an empty session should redirect to index.php before any SQL runs. Not run.
+  - Real login (auth.php:12-36) needs a database. Not run.
+
+======================================================================
+CHECK 2 - Was the SQL built in PatientManager::searchPatients() inspected?
+======================================================================
+Verdict: YES (SQL captured at runtime)
+
+Captured on PHP 8.3, code as-is:
+  SELECT id, tenant_id, mrn, first_name, last_name, dob, gender, phone, email,
+         insurance_provider, status
+  FROM patients
+  WHERE tenant_id =  AND first_name LIKE '%Chua%' OR last_name LIKE '%Chua%'
+        OR mrn = 'Chua' AND status = 'pending'
+  ORDER BY last_name ASC, first_name ASC
+
+  -> The tenant id is EMPTY because the PHP 4-style constructor
+     (classes/PatientManager.php:21) never runs on PHP 8. MySQL would reject this query
+     as a syntax error. This confirms hypothesis H2 from the original trace.
+
+Captured with the constructor called by hand, which recreates legacy constructor behaviour
+(still on PHP 8.3 comparisons):
+  WHERE tenant_id = 1 AND first_name LIKE '%Chua%' OR last_name LIKE '%Chua%'
+        OR mrn = 'Chua' AND status = 'pending'
+
+Correction to the original trace:
+  - The run above still used PHP 8.3 comparisons, so "AND status = 'pending'" was added.
+    On real PHP 5.6 that clause would NOT be added. Not confirmed on 5.6 (no container).
+
+======================================================================
+CHECK 3 - Were PHP 8.3 issues and data-isolation issues found?
+======================================================================
+Verdict: YES
+
+PHP 8.3 issues confirmed by running PHP:
+  - config/db.php:23 (and every other mysql_* call): mysql_connect does not exist
+                                         (function_exists = false), so the request hits a fatal error here
+  - classes/PatientManager.php:21      PHP 4-style constructor is not called, so tenant_id = NULL
+  - classes/PatientManager.php:60      each() does not exist (function_exists = false)
+  - classes/PatientManager.php:45      "pending" != 0 is TRUE on 8.3 (FALSE on 5.6), so the
+                                         status filter behaves differently after migration
+  - includes/helpers.php:56            php -l reports: optional parameter $discount_percent
+                                         declared before required parameter $subtotal
+  - classes/PatientManager.php:52      dynamic property $last_query (deprecated in 8.2). Found by
+                                         reading the code; the warning is hidden by config/config.php:7
+
+Data-isolation issues:
+  - classes/PatientManager.php:38      OR conditions have no parentheses. Rows matching on
+                                         last_name or mrn are returned for ANY tenant.
+  - classes/PatientManager.php:46      on PHP 8, the status filter only applies to the last
+                                         (mrn) condition, so it does not fix the leak.
+  - database/seed.sql:21 and :25       static seed data has one "Chua" last_name match in
+                                         tenant 1 and one in tenant 2. A tenant 1 search would
+                                         therefore show a tenant 2 patient. Predicted from the
+                                         seed file, not run against a database.
+  - public/patients.php:91             each row's tenant_id is printed, so the leak shows on screen.
+
+Not yet verified:
+  - Run the captured SQL on your own medcare_legacy_XX schema (select only id, tenant_id,
+    status to keep PII out) and check that a row with tenant_id <> 1 comes back.
+  - Run it again with parentheses:
+      AND (first_name LIKE ... OR last_name LIKE ... OR mrn = ...)
+    and check that only tenant 1 rows remain.
+  - Write a PHPUnit test that tenant A cannot read tenant B's rows (required by CLAUDE2.md:49).
+
+======================================================================
+SUMMARY
+======================================================================
+  Check 1  Authentication trace         YES - logged-in path confirmed; logged-out and real login not tested
+  Check 2  SQL inspection               YES - SQL captured; empty tenant_id on 8.3 confirmed
+  Check 3  PHP 8.3 + isolation issues   YES - 8.3 issues confirmed; leak shown in the SQL but not yet in a database
