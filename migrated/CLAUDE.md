@@ -15,3 +15,7 @@
 - Separate **Confirmed Findings** from **Hypotheses** and **Missing Requirements**.
 - Keep PHP 8.3 compatibility fixes separate from structural refactoring commits.
 - Never claim tests or static analysis passed unless you ran them and observed the output.
+
+
+## Run on localhost
+php -S localhost:8083 -t public 
