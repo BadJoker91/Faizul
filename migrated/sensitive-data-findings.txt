@@ -1,0 +1,80 @@
+SENSITIVE DATA FINDINGS - MedCRM training files
+Reviewed: 2026-12-01
+Scope: training/includes/helpers.php, training/classes/PatientManager.php,
+       training/classes/BillingManager.php, training/logs/app.log
+
+NOTE: Values below are MASKED on purpose. Copying raw NRIC, card, or patient
+data into another plain-text file would create a second copy of the same leak.
+The line references point to the original values if you need them.
+
+======================================================================
+1. training/logs/app.log  (ACTUAL sensitive VALUES at rest)
+======================================================================
+Line 1  - Card data (PCI DSS)
+          card_input = "TEST-****-XXXX-XXXX-4242"  (test PAN, last 4 visible)
+          Even a partly masked PAN should never be logged by the app.
+
+Line 3  - Patient PII / PHI (PDPA / HIPAA-style)
+          Full name   : R****** K**
+          MRN         : MRN-1***
+          National ID : S7*****C   (NRIC - highest sensitivity)
+          Phone       : +65-****-0103
+          Cause: PatientManager::createPatient() logs the whole $data payload.
+
+Line 4  - Search keyword "C***" (patient surname) plus evidence of a
+          cross-tenant data leak (tenant 2 row returned to tenant 1).
+
+Line 5  - Financial record in raw SQL: invoice id, amount_paid, tenant id.
+          Low sensitivity on its own, but full SQL in logs can expose data.
+
+======================================================================
+2. training/includes/helpers.php  (code that CREATES leaks)
+======================================================================
+Line 76-77 - encrypt_note_legacy(): uses LEGACY_CRYPTO_KEY (defined in
+             config/config.php - check that file for a hardcoded secret).
+             IV is static (md5 of key), so ciphertext is predictable.
+Line 80    - Fallback "encryption" is just base64_encode(): clinical notes
+             are effectively stored in plain text.
+Line 88-91 - log_crm_event() writes json_encode($context) to disk with no
+             redaction of national_id, card_number, clinical notes.
+
+======================================================================
+3. training/classes/PatientManager.php
+======================================================================
+Line 38    - searchPatients(): missing parentheses around OR conditions,
+             returns other tenants' patients (name, DOB, phone, email,
+             insurance provider). Ticket MED-101.
+Line 52    - $this->last_query stores SQL that contains the search keyword
+             (patient names / MRN).
+Line 69    - getPatientById(): SELECT * returns national_id, address,
+             insurance_policy_no even when the caller doesn't need them.
+Line 105   - createPatient(): logs full $data payload, including
+             national_id, address, dob, phone, email, insurance_policy_no.
+
+======================================================================
+4. training/classes/BillingManager.php
+======================================================================
+Line 25    - listInvoices(): SELECT i.* plus patient name and MRN.
+Line 89-94 - recordPayment(): logs raw $card_number as 'card_input'
+             (PCI DSS violation; this is the source of app.log line 1).
+
+======================================================================
+3 RULES TO FOLLOW BEFORE SHARING LOGS OR FIXTURES WITH CLAUDE AI
+======================================================================
+1. Redact or mask first.
+   Remove or mask every direct identifier before sharing: national ID/NRIC,
+   card numbers (PAN), CVV, names, phone, email, address, MRN, insurance
+   policy numbers, and clinical notes. Swap in tokens such as
+   [NRIC_REDACTED] or ****4242.
+
+2. Use synthetic data, never production data.
+   Fixtures and sample logs must be made-up records (fake names, test card
+   numbers such as 4111 1111 1111 1111, obviously fake IDs). If you need to
+   reproduce a bug, recreate it with synthetic rows instead of copying real
+   ones.
+
+3. Share the minimum, and no secrets.
+   Send only the lines or fields needed for the problem (trim to the
+   relevant entries, drop unrelated columns). Never include credentials,
+   API keys, encryption keys (e.g. LEGACY_CRYPTO_KEY), DB passwords, or
+   session tokens. Check config files and .env before pasting.

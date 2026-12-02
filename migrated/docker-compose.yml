@@ -1,0 +1,30 @@
+# Database is hosted in the cloud; connection settings come from .env
+# (DB_HOST, DB_PORT, DB_USER, DB_PASS, DB_NAME, DB_NAME_MIGRATED).
+
+services:
+  php56-legacy:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.php56
+    container_name: medcare_php56
+    ports:
+      - "8056:80"
+    env_file:
+      - .env
+    volumes:
+      - .:/var/www/html
+
+  php83-target:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.php83
+    container_name: medcare_php83
+    ports:
+      - "8083:80"
+    env_file:
+      - .env
+    environment:
+      # PHP 8.3 target runs against the migrated database
+      DB_NAME: ${DB_NAME_MIGRATED}
+    volumes:
+      - .:/var/www/html

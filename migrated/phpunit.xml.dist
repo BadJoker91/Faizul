@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         colors="true"
+         failOnRisky="true"
+         failOnWarning="true"
+         displayDetailsOnTestsThatTriggerDeprecations="true"
+         cacheDirectory=".phpunit.cache">
+    <testsuites>
+        <testsuite name="unit">
+            <file>tests/BaselineInvoiceHelperTest.php</file>
+        </testsuite>
+        <testsuite name="integration">
+            <file>tests/PatientSearchRegressionTest.php</file>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>classes</directory>
+            <directory>includes</directory>
+        </include>
+    </source>
+</phpunit>
