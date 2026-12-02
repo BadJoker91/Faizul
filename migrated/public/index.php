@@ -1,6 +1,10 @@
 <?php
 /**
- * MedCare CRM - Entry Point & Login / Dashboard (PHP 5.6)
+ * MedCare CRM - Entry Point & Login / Dashboard
+ *
+ * The only page that does not call require_login(). A visitor with a valid JWT cookie
+ * (see config/jwt.php) sees the dashboard without signing in again; otherwise the login
+ * form is shown. A successful login issues a new token.
  */
 
 require_once dirname(__FILE__) . '/../config/config.php';
@@ -9,19 +13,22 @@ require_once dirname(__FILE__) . '/../includes/auth.php';
 $error = '';
 
 if (isset($_GET['action']) && $_GET['action'] == 'logout') {
-    session_destroy();
+    auth_logout();
     header('Location: index.php');
     exit;
 }
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['username'])) {
-    if (authenticate_user($_POST['username'], $_POST['password'])) {
+    if (authenticate_user($_POST['username'], $_POST['password'] ?? null)) {
         header('Location: patients.php');
         exit;
     } else {
         $error = 'Invalid clinic credentials.';
     }
 }
+
+// Before any output: auth_check() may clear the cookie or regenerate the session.
+$authenticated = auth_check();
 ?>
 <!DOCTYPE html>
 <html>
@@ -35,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['username'])) {
         <p style="color:red;"><?php echo htmlspecialchars($error); ?></p>
     <?php endif; ?>
 
-    <?php if (current_user_id() > 0): ?>
+    <?php if ($authenticated): ?>
         <p>Logged in as <strong><?php echo htmlspecialchars($_SESSION['full_name']); ?></strong> (Tenant #<?php echo current_tenant_id(); ?>)</p>
         <ul>
             <li><a href="patients.php">Patients Directory</a></li>

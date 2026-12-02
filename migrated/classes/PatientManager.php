@@ -21,6 +21,14 @@ declare(strict_types=1);
  *  - CLAUDE.md rule 2: createPatient() no longer logs the raw request payload
  *    (national_id, address, phone, email...).
  *
+ * Cache and queue (optional, injected; both default to null = disabled):
+ *  - searchPatients() results are cached in Redis per tenant (config/redis.php), keyed by
+ *    a hash of keyword + status. A DB error result is never cached.
+ *  - createPatient() invalidates this tenant's patient cache and publishes a
+ *    "patient.created" event to RabbitMQ (config/rabbitmq.php) with ids only, no PII.
+ *  - getPatientById() is not cached: SELECT * includes national_id, which is kept out
+ *    of the cache.
+ *
  * Business logic kept as before: the same columns, ordering and full_name field;
  * '' / '0' status meaning "all"; LIKE wildcards in the keyword are not escaped;
  * '0000-00-00' as the DOB when none is given; new patients are 'active'; DB errors
@@ -28,6 +36,8 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/redis.php';
+require_once __DIR__ . '/../config/rabbitmq.php';
 require_once __DIR__ . '/../includes/helpers.php';
 
 class PatientManager
@@ -38,6 +48,8 @@ class PatientManager
     public function __construct(
         private readonly PDO $pdo,
         private readonly int $tenantId,
+        private readonly ?RedisCache $cache = null,
+        private readonly ?RabbitMqPublisher $queue = null,
     ) {
     }
 
@@ -61,6 +73,15 @@ class PatientManager
     {
         $keyword = (string) $keyword;
         $status  = (string) $status;
+
+        // Tenant-scoped key; the keyword (may be a patient name) is hashed, not stored.
+        $cacheKey = $this->cache?->tenantKey($this->tenantId, 'patients', ['search', $keyword, $status]);
+        if ($cacheKey !== null) {
+            $cached = $this->cache?->get($cacheKey);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        }
 
         $sql = 'SELECT id, tenant_id, mrn, first_name, last_name, dob, gender, phone, email, insurance_provider, status'
              . ' FROM patients'
@@ -93,6 +114,10 @@ class PatientManager
         foreach ($rows as $patient) {
             $patient['full_name'] = $patient['first_name'] . ' ' . $patient['last_name'];
             $formatted[] = $patient;
+        }
+
+        if ($cacheKey !== null) {
+            $this->cache?->set($cacheKey, $formatted);
         }
 
         return $formatted;
@@ -172,6 +197,13 @@ class PatientManager
         log_crm_event('info', 'Patient created', [
             'patient_id' => $newId,
             'tenant_id'  => $this->tenantId,
+        ]);
+
+        // New row: drop this tenant's cached search results, then notify consumers.
+        $this->cache?->invalidateTenant($this->tenantId, 'patients');
+        $this->queue?->publish('patient.created', [
+            'tenant_id'  => $this->tenantId,
+            'patient_id' => $newId,
         ]);
 
         return ['id' => $newId];

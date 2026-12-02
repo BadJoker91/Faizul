@@ -16,9 +16,9 @@ class ComposerStaticInit8507292026d40eb5cc64249963e80052
         array (
             'PhpParser\\' => 10,
         ),
-        'M' =>
+        'F' =>
         array (
-            'MedCare\\Tests\\' => 14,
+            'Firebase\\JWT\\' => 13,
         ),
         'D' =>
         array (
@@ -31,9 +31,9 @@ class ComposerStaticInit8507292026d40eb5cc64249963e80052
         array (
             0 => __DIR__ . '/..' . '/nikic/php-parser/lib/PhpParser',
         ),
-        'MedCare\\Tests\\' =>
+        'Firebase\\JWT\\' =>
         array (
-            0 => __DIR__ . '/../..' . '/tests',
+            0 => __DIR__ . '/..' . '/firebase/php-jwt/src',
         ),
         'DeepCopy\\' =>
         array (

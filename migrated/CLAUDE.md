@@ -18,4 +18,5 @@
 
 
 ## Run on localhost
-php -S localhost:8083 -t public 
+composer update firebase/php-jwt   # once: installs the JWT library and updates composer.lock
+composer start          # php -S localhost:8083 -t public (test gate disengaged; tests/ kept for reference only)

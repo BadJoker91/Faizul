@@ -18,14 +18,25 @@ declare(strict_types=1);
  * existing callers keep working until they are moved to prepared statements):
  *   db_connect(), db_query(), db_fetch_all(), db_fetch_assoc(), db_num_rows(),
  *   db_escape(), db_last_insert_id(), db_affected_rows()
+ *
+ * Resilience:
+ *   - DB_CONNECT_TIMEOUT (seconds, default 5, same as ConnectionFactory) bounds how long a
+ *     request waits for the cloud database.
+ *   - Circuit breaker "database" (config/CircuitBreaker.php) guards opening the connection
+ *     only. After repeated connection failures, db_pdo() throws CircuitOpenException (a
+ *     RuntimeException with the same message as before) at once, until a probe request
+ *     reconnects. Query errors (syntax, constraints) are not counted. Statements and
+ *     transactions are never retried, so payment writes stay atomic and are never doubled.
  */
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/CircuitBreaker.php';
 
 /**
  * Return the shared PDO connection, creating it on first use.
  *
- * @throws RuntimeException when the connection cannot be opened.
+ * @throws RuntimeException when the connection cannot be opened (CircuitOpenException
+ *         when the database circuit is open).
  */
 function db_pdo(): PDO
 {
@@ -34,6 +45,15 @@ function db_pdo(): PDO
     if ($pdo instanceof PDO) {
         return $pdo;
     }
+
+    $breaker = circuit_breaker('database');
+    if (!$breaker->isAvailable()) {
+        error_log('[DB ERROR] Connection skipped: database circuit open');
+        throw new CircuitOpenException('Database connection failed.');
+    }
+
+    $timeout = getenv('DB_CONNECT_TIMEOUT');
+    $timeout = $timeout === false || $timeout === '' ? 5 : max(1, (int) $timeout);
 
     $host = (string) DB_HOST;
     $port = (string) DB_PORT;
@@ -50,21 +70,26 @@ function db_pdo(): PDO
         PDO::ATTR_EMULATE_PREPARES   => false,
         PDO::ATTR_STRINGIFY_FETCHES  => false,
         PDO::ATTR_PERSISTENT         => false,
+        PDO::ATTR_TIMEOUT            => $timeout,
     ];
 
     try {
-        $pdo = new PDO($dsn, (string) DB_USER, (string) DB_PASS, $options);
+        $connection = new PDO($dsn, (string) DB_USER, (string) DB_PASS, $options);
         // Same session sql_mode as the legacy layer, so current queries behave as before
         // (e.g. PatientManager still writes '0000-00-00' dates). Moving to strict mode is
         // a separate change, not part of this compatibility fix.
-        $pdo->exec("SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION'");
+        $connection->exec("SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION'");
     } catch (PDOException $e) {
         // Never print driver messages or credentials to the client; log only the error code.
         error_log('[DB ERROR] Connection failed (SQLSTATE ' . (string) $e->getCode() . ')');
+        $breaker->recordFailure($e);
         throw new RuntimeException('Database connection failed.', 0, $e);
     }
 
-    return $pdo;
+    $breaker->recordSuccess();
+
+    // Cache only a fully initialised connection, so a failed connect is retried next call.
+    return $pdo = $connection;
 }
 
 /**

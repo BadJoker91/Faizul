@@ -9,23 +9,49 @@ declare(strict_types=1);
  *  - mysql_num_rows() / mysql_fetch_assoc() (removed in PHP 7.0) replaced by the
  *    PDO layer in config/db.php, using prepared statements only (CLAUDE.md rule 3).
  *  - The username is bound as a parameter instead of being escaped and concatenated.
- *  - Passwords are checked with password_verify(). The PHP 8 schema
- *    (database/schema_php8_tables.sql) stores password_hash() bcrypt/argon2id
- *    values, which the old "password_hash = MD5(...)" SQL comparison could never match.
- *  - Legacy unsalted MD5 hashes are still accepted (constant-time comparison) so
- *    accounts migrated from medcare_legacy_XX can log in, and are re-hashed with
- *    password_hash() on their first successful login.
+ *  - Passwords are hashed and checked with password_hash() / password_verify()
+ *    (docs/coding-standards.md §5). The algorithm is pinned to bcrypt cost 12, the
+ *    format already stored by database/seed_php8_tables.sql, instead of PASSWORD_DEFAULT:
+ *      * PHP 8.3's PASSWORD_DEFAULT is bcrypt cost 10, so password_needs_rehash() would
+ *        flag every stored $2y$12$ hash and silently downgrade it to cost 10.
+ *      * A bcrypt hash is always 60 chars, so it also fits the legacy VARCHAR(64) column
+ *        (schema_legacy_tables.sql). An argon2id hash (~97 chars) would be silently
+ *        truncated there under the non-strict sql_mode set in config/db.php, locking
+ *        the account out.
+ *  - MD5 is never used to create a hash. It is only used to recognise a legacy
+ *    unsalted MD5 value (medcare_legacy_XX) one final time, with a constant-time
+ *    comparison. The user's password does not change; the stored value is replaced by
+ *    a bcrypt hash of the same password on that successful login. No schema change
+ *    and no bulk data migration are needed.
+ *  - An unknown or inactive username still runs one bcrypt verification, so response
+ *    time does not reveal which usernames exist.
  *  - The session id is regenerated on login (session fixation).
+ *  - A successful login also issues a signed JWT (config/jwt.php) in an HttpOnly cookie,
+ *    valid for JWT_EXP seconds. require_login() now requires a valid token: the session
+ *    alone is no longer enough. While the token is valid the user stays signed in (the
+ *    session is rebuilt from the token if it was lost); once it expires or is tampered
+ *    with, the session's auth keys are cleared and the user must sign in again.
  *
  * Public function names, the session keys they write, and the call shapes used by
- * public/*.php are unchanged.
+ * public/*.php are unchanged. New: auth_check(), auth_logout().
  */
 
 require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/jwt.php';
 
 if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
     session_start();
 }
+
+/** Password hashing policy: bcrypt, cost 12 (matches the $2y$12$ hashes already stored). */
+const AUTH_PASSWORD_ALGO    = PASSWORD_BCRYPT;
+const AUTH_PASSWORD_OPTIONS = ['cost' => 12];
+
+/**
+ * A valid bcrypt cost-12 hash used only to spend the same verification time when
+ * no account matches. The result of verifying against it is always discarded.
+ */
+const AUTH_TIMING_DUMMY_HASH = '$2y$12$dkXxes5G8Ywe8RrMOlXzMuRVcErVmx5mrOBq4EWmze2dEiGzvsFy.';
 
 /**
  * Check credentials and start an authenticated session.
@@ -50,15 +76,19 @@ function authenticate_user(mixed $username, mixed $password): bool
         );
 
         if ($user === null) {
+            password_verify($password, AUTH_TIMING_DUMMY_HASH); // equalise timing; result ignored
             return false;
         }
 
         $storedHash = (string) $user['password_hash'];
         $legacyMd5  = is_legacy_md5_hash($storedHash);
 
-        $valid = $legacyMd5
-            ? hash_equals(strtolower($storedHash), md5($password))
-            : password_verify($password, $storedHash);
+        if ($legacyMd5) {
+            password_verify($password, AUTH_TIMING_DUMMY_HASH); // equalise timing; result ignored
+            $valid = verify_legacy_md5_password($password, $storedHash);
+        } else {
+            $valid = password_verify($password, $storedHash);
+        }
 
         if (!$valid) {
             return false;
@@ -66,11 +96,15 @@ function authenticate_user(mixed $username, mixed $password): bool
 
         $userId = (int) $user['id'];
 
-        // Upgrade legacy MD5 (or outdated-cost) hashes and record the login in one statement.
-        if ($legacyMd5 || password_needs_rehash($storedHash, PASSWORD_DEFAULT)) {
+        // Replace a legacy MD5 hash (or any hash that differs from the bcrypt cost-12 policy) with a bcrypt hash
+        // of the same password, and record the login, in one statement.
+        if ($legacyMd5 || password_needs_rehash($storedHash, AUTH_PASSWORD_ALGO, AUTH_PASSWORD_OPTIONS)) {
             db_execute(
                 'UPDATE users SET password_hash = :hash, last_login = NOW() WHERE id = :id',
-                ['hash' => password_hash($password, PASSWORD_DEFAULT), 'id' => $userId]
+                [
+                    'hash' => password_hash($password, AUTH_PASSWORD_ALGO, AUTH_PASSWORD_OPTIONS),
+                    'id'   => $userId,
+                ]
             );
         } else {
             db_execute('UPDATE users SET last_login = NOW() WHERE id = :id', ['id' => $userId]);
@@ -81,6 +115,18 @@ function authenticate_user(mixed $username, mixed $password): bool
 
         return false;
     }
+
+    // Issue the JWT before touching the session: if it cannot be created (e.g. JWT_SECRET
+    // missing), the login fails closed instead of leaving a session without a token.
+    try {
+        $jwt = jwt_issue_for_user($userId, (int) $user['tenant_id'], (string) $user['role']);
+    } catch (Exception $e) {
+        error_log('[AUTH ERROR] Could not issue token (' . $e::class . ')');
+
+        return false;
+    }
+
+    jwt_set_cookie($jwt['token'], $jwt['expires']);
 
     if (session_status() === PHP_SESSION_ACTIVE) {
         session_regenerate_id(true);
@@ -104,11 +150,125 @@ function is_legacy_md5_hash(string $hash): bool
 }
 
 /**
- * Redirect to the login page and stop unless a user and tenant are in the session.
+ * One-time check of a password against a legacy unsalted MD5 hash. Used only so the
+ * caller can replace that hash with a bcrypt one. Never use it to create or store a hash.
+ *
+ * @internal Remove once no users.password_hash value matches is_legacy_md5_hash().
+ */
+function verify_legacy_md5_password(string $password, string $legacyHash): bool
+{
+    return hash_equals(strtolower($legacyHash), md5($password));
+}
+
+/**
+ * True when the request carries a valid, unexpired JWT. Keeps the session in step with it:
+ *  - invalid / expired / missing token: the cookie and the session's auth keys are cleared;
+ *  - valid token whose user or tenant differs from the session (or the session was lost):
+ *    the session id is regenerated and the session is rebuilt from the token claims and the
+ *    users row (scoped by id AND tenant_id, active accounts only).
+ * The token's sub / tid / role are signed, so they are authoritative over the session.
+ */
+function auth_check(): bool
+{
+    $token  = jwt_token_from_request();
+    $claims = $token === null ? null : jwt_verify($token);
+
+    if ($claims === null) {
+        if ($token !== null) {
+            jwt_clear_cookie();
+        }
+        auth_clear_session();
+
+        return false;
+    }
+
+    $userId   = (int) $claims['sub'];
+    $tenantId = (int) $claims['tid'];
+
+    if (current_user_id() !== $userId || current_tenant_id() !== $tenantId || !isset($_SESSION['username'])) {
+        try {
+            $user = db_fetch_one(
+                'SELECT id, tenant_id, username, full_name, role '
+                . 'FROM users '
+                . 'WHERE id = :id AND tenant_id = :tenant_id AND is_active = 1 '
+                . 'LIMIT 1',
+                ['id' => $userId, 'tenant_id' => $tenantId]
+            );
+        } catch (PDOException | RuntimeException $e) {
+            error_log('[AUTH ERROR] Session restore failed (' . $e::class . ')');
+            auth_clear_session();
+
+            return false;
+        }
+
+        if ($user === null) {
+            // Account disabled or removed since the token was issued.
+            jwt_clear_cookie();
+            auth_clear_session();
+
+            return false;
+        }
+
+        if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
+            session_regenerate_id(true);
+        }
+
+        $_SESSION['username']  = (string) $user['username'];
+        $_SESSION['full_name'] = (string) $user['full_name'];
+    }
+
+    $_SESSION['user_id']   = $userId;
+    $_SESSION['tenant_id'] = $tenantId;
+    $_SESSION['role']      = (string) $claims['role'];
+
+    return true;
+}
+
+/**
+ * Remove the authentication keys from the session (other session data is kept).
+ */
+function auth_clear_session(): void
+{
+    unset(
+        $_SESSION['user_id'],
+        $_SESSION['tenant_id'],
+        $_SESSION['username'],
+        $_SESSION['full_name'],
+        $_SESSION['role']
+    );
+}
+
+/**
+ * Sign out: drop the token cookie and destroy the session.
+ */
+function auth_logout(): void
+{
+    jwt_clear_cookie();
+    $_SESSION = [];
+
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        if (ini_get('session.use_cookies') && !headers_sent()) {
+            $params = session_get_cookie_params();
+            setcookie(session_name(), '', [
+                'expires'  => time() - 3600,
+                'path'     => $params['path'],
+                'domain'   => $params['domain'],
+                'secure'   => $params['secure'],
+                'httponly' => $params['httponly'],
+                'samesite' => $params['samesite'] ?: 'Lax',
+            ]);
+        }
+        session_destroy();
+    }
+}
+
+/**
+ * Redirect to the login page and stop unless the request carries a valid JWT.
+ * Used by every page except public/index.php (the login page).
  */
 function require_login(): void
 {
-    if (current_user_id() <= 0 || current_tenant_id() <= 0) {
+    if (!auth_check()) {
         header('Location: index.php');
         exit;
     }

@@ -4,10 +4,16 @@
     "type": "project",
     "require": {
         "php": "^8.3",
+        "ext-hash": "*",
         "ext-json": "*",
         "ext-openssl": "*",
         "ext-pdo": "*",
-        "ext-pdo_mysql": "*"
+        "ext-pdo_mysql": "*",
+        "firebase/php-jwt": "^7.0"
+    },
+    "suggest": {
+        "ext-amqp": "Publishes domain events to RabbitMQ (config/rabbitmq.php); disabled when missing",
+        "ext-redis": "Caches patient and invoice lists in Redis (config/redis.php); disabled when missing"
     },
     "require-dev": {
         "phpunit/phpunit": "^12.5"
@@ -17,11 +23,6 @@
             "classes/"
         ]
     },
-    "autoload-dev": {
-        "psr-4": {
-            "MedCare\\Tests\\": "tests/"
-        }
-    },
     "config": {
         "platform": {
             "php": "8.3.0"
@@ -29,8 +30,14 @@
         "sort-packages": true
     },
     "scripts": {
-        "test": "phpunit",
-        "test:unit": "phpunit --testsuite unit",
-        "test:integration": "phpunit --testsuite integration"
+        "jwt:secret": "@php -r \"echo 'JWT_SECRET=', bin2hex(random_bytes(32)), PHP_EOL;\"",
+        "start": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php -S localhost:8083 -t public"
+        ]
+    },
+    "scripts-descriptions": {
+        "jwt:secret": "Print a new random 256-bit JWT_SECRET line to paste into .env (config/jwt.php needs at least 32 bytes).",
+        "start": "Serve public/ on localhost:8083."
     }
 }

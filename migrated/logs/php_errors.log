@@ -4,3 +4,21 @@
 [16-Oct-2026 09:05:33 Asia/Singapore] PHP Fatal error:  Uncaught Error: Call to undefined function mysql_connect() in /var/www/html/config/db.php:18 (Observed during PHP 8.3 smoke test)
 [16-Oct-2026 09:06:04 Asia/Singapore] PHP Fatal error:  Uncaught Error: Call to undefined function each() in /var/www/html/public/reports.php:50 (Observed during PHP 8.3 smoke test)
 [16-Oct-2026 09:06:18 Asia/Singapore] PHP Fatal error:  Uncaught Error: Call to undefined function create_function() in /var/www/html/public/reports.php:75 (Observed during PHP 8.3 smoke test)
+[02-Dec-2026 16:34:21 Asia/Singapore] [DB ERROR] Connection failed (SQLSTATE 2002)
+[02-Dec-2026 16:34:21 Asia/Singapore] PHP Fatal error:  Uncaught PDOException: SQLSTATE[HY000] [2002] Operation timed out in /Users/strateq/Documents/MyPlayground/php-claude/migrated/config/db.php:77
+Stack trace:
+#0 /Users/strateq/Documents/MyPlayground/php-claude/migrated/config/db.php(77): PDO->__construct('mysql:host=13.1...', 'trainee13', Object(SensitiveParameterValue), Array)
+#1 /Users/strateq/Documents/MyPlayground/php-claude/migrated/config/db.php(103): db_pdo()
+#2 /Users/strateq/Documents/MyPlayground/php-claude/migrated/config/db.php(128): db_execute('SELECT id, tena...', Array)
+#3 /Users/strateq/Documents/MyPlayground/php-claude/migrated/includes/auth.php(70): db_fetch_one('SELECT id, tena...', Array)
+#4 /Users/strateq/Documents/MyPlayground/php-claude/migrated/public/index.php(22): authenticate_user('admin_sunrise', 'password123')
+#5 {main}
+
+Next RuntimeException: Database connection failed. in /Users/strateq/Documents/MyPlayground/php-claude/migrated/config/db.php:86
+Stack trace:
+#0 /Users/strateq/Documents/MyPlayground/php-claude/migrated/config/db.php(103): db_pdo()
+#1 /Users/strateq/Documents/MyPlayground/php-claude/migrated/config/db.php(128): db_execute('SELECT id, tena...', Array)
+#2 /Users/strateq/Documents/MyPlayground/php-claude/migrated/includes/auth.php(70): db_fetch_one('SELECT id, tena...', Array)
+#3 /Users/strateq/Documents/MyPlayground/php-claude/migrated/public/index.php(22): authenticate_user('admin_sunrise', 'password123')
+#4 {main}
+  thrown in /Users/strateq/Documents/MyPlayground/php-claude/migrated/config/db.php on line 86
