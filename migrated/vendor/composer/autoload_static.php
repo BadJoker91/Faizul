@@ -42,6 +42,12 @@ class ComposerStaticInit8507292026d40eb5cc64249963e80052
     );
 
     public static $classMap = array (
+        'ApiException' => __DIR__ . '/../..' . '/classes/Api/ApiException.php',
+        'ApiGateway' => __DIR__ . '/../..' . '/classes/Api/ApiGateway.php',
+        'ApiRequest' => __DIR__ . '/../..' . '/classes/Api/ApiRequest.php',
+        'ApiResponse' => __DIR__ . '/../..' . '/classes/Api/ApiResponse.php',
+        'ApiRouter' => __DIR__ . '/../..' . '/classes/Api/ApiRouter.php',
+        'AppointmentManager' => __DIR__ . '/../..' . '/classes/AppointmentManager.php',
         'BillingManager' => __DIR__ . '/../..' . '/classes/BillingManager.php',
         'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
         'PHPUnit\\Event\\Application\\Finished' => __DIR__ . '/..' . '/phpunit/phpunit/src/Event/Events/Application/Finished.php',
@@ -1123,6 +1129,7 @@ class ComposerStaticInit8507292026d40eb5cc64249963e80052
         'PharIo\\Version\\VersionConstraintParser' => __DIR__ . '/..' . '/phar-io/version/src/VersionConstraintParser.php',
         'PharIo\\Version\\VersionConstraintValue' => __DIR__ . '/..' . '/phar-io/version/src/VersionConstraintValue.php',
         'PharIo\\Version\\VersionNumber' => __DIR__ . '/..' . '/phar-io/version/src/VersionNumber.php',
+        'ReportService' => __DIR__ . '/../..' . '/classes/ReportService.php',
         'SebastianBergmann\\CliParser\\AmbiguousOptionException' => __DIR__ . '/..' . '/sebastian/cli-parser/src/exceptions/AmbiguousOptionException.php',
         'SebastianBergmann\\CliParser\\Exception' => __DIR__ . '/..' . '/sebastian/cli-parser/src/exceptions/Exception.php',
         'SebastianBergmann\\CliParser\\OptionDoesNotAllowArgumentException' => __DIR__ . '/..' . '/sebastian/cli-parser/src/exceptions/OptionDoesNotAllowArgumentException.php',

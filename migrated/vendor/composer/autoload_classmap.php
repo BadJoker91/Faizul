@@ -6,6 +6,12 @@ $vendorDir = dirname(__DIR__);
 $baseDir = dirname($vendorDir);
 
 return array(
+    'ApiException' => $baseDir . '/classes/Api/ApiException.php',
+    'ApiGateway' => $baseDir . '/classes/Api/ApiGateway.php',
+    'ApiRequest' => $baseDir . '/classes/Api/ApiRequest.php',
+    'ApiResponse' => $baseDir . '/classes/Api/ApiResponse.php',
+    'ApiRouter' => $baseDir . '/classes/Api/ApiRouter.php',
+    'AppointmentManager' => $baseDir . '/classes/AppointmentManager.php',
     'BillingManager' => $baseDir . '/classes/BillingManager.php',
     'Composer\\InstalledVersions' => $vendorDir . '/composer/InstalledVersions.php',
     'PHPUnit\\Event\\Application\\Finished' => $vendorDir . '/phpunit/phpunit/src/Event/Events/Application/Finished.php',
@@ -1087,6 +1093,7 @@ return array(
     'PharIo\\Version\\VersionConstraintParser' => $vendorDir . '/phar-io/version/src/VersionConstraintParser.php',
     'PharIo\\Version\\VersionConstraintValue' => $vendorDir . '/phar-io/version/src/VersionConstraintValue.php',
     'PharIo\\Version\\VersionNumber' => $vendorDir . '/phar-io/version/src/VersionNumber.php',
+    'ReportService' => $baseDir . '/classes/ReportService.php',
     'SebastianBergmann\\CliParser\\AmbiguousOptionException' => $vendorDir . '/sebastian/cli-parser/src/exceptions/AmbiguousOptionException.php',
     'SebastianBergmann\\CliParser\\Exception' => $vendorDir . '/sebastian/cli-parser/src/exceptions/Exception.php',
     'SebastianBergmann\\CliParser\\OptionDoesNotAllowArgumentException' => $vendorDir . '/sebastian/cli-parser/src/exceptions/OptionDoesNotAllowArgumentException.php',

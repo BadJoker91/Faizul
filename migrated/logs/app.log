@@ -3,3 +3,4 @@
 [2026-10-12 09:20:03] [INFO] Patient created {"patient_id":3,"payload":{"mrn":"MRN-1003","first_name":"Raymond","last_name":"Koh","national_id":"S7000003C","phone":"+65-8000-0103"}}
 [2026-10-14 14:12:19] [WARN] Search query returned 2 rows for tenant_id=1 keyword="Chua" (expected 1; tenant_id=2 row leaked)
 [2026-10-15 16:40:01] [ERROR] [DB ERROR] Deadlock found when trying to get lock; try restarting transaction | SQL: UPDATE invoices SET amount_paid = 32.7, status = 'paid', paid_at = NOW() WHERE id = 2 AND tenant_id = 1
+[2026-12-03 09:31:35] [INFO] Patient created {"patient_id":7,"tenant_id":1}

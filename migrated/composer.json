@@ -1,6 +1,6 @@
 {
     "name": "medcare/crm",
-    "description": "MedCare Medical CRM — PHP 8.3+ migration target (PDO, strict types)",
+    "description": "MedCare Medical CRM — PHP 8.3+ migration target (PDO, strict types) with a JWT-secured JSON API gateway",
     "type": "project",
     "require": {
         "php": "^8.3",
@@ -33,11 +33,16 @@
         "jwt:secret": "@php -r \"echo 'JWT_SECRET=', bin2hex(random_bytes(32)), PHP_EOL;\"",
         "start": [
             "Composer\\Config::disableProcessTimeout",
-            "@php -S localhost:8083 -t public"
+            "@php -S localhost:8083 -t public routes/server.php"
+        ],
+        "start:api": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php -S localhost:8083 -t public routes/server.php"
         ]
     },
     "scripts-descriptions": {
         "jwt:secret": "Print a new random 256-bit JWT_SECRET line to paste into .env (config/jwt.php needs at least 32 bytes).",
-        "start": "Serve public/ on localhost:8083."
+        "start": "Serve public/ plus the API gateway at /api/... on localhost:8083 (pages served unchanged).",
+        "start:api": "Serve public/ plus the API gateway at /api/... on localhost:8083 (pages served exactly as with start)."
     }
 }

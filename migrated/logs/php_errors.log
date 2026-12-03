@@ -22,3 +22,11 @@ Stack trace:
 #3 /Users/strateq/Documents/MyPlayground/php-claude/migrated/public/index.php(22): authenticate_user('admin_sunrise', 'password123')
 #4 {main}
   thrown in /Users/strateq/Documents/MyPlayground/php-claude/migrated/config/db.php on line 86
+[03-Dec-2026 09:32:56 Asia/Singapore] [DB ERROR] PatientManager SQLSTATE 23000 (driver 1062) | sql_sha1=27af029d7e3989d107f1d2d0287a62149321af05
+[03-Dec-2026 09:33:55 Asia/Singapore] [DB ERROR] PatientManager SQLSTATE 23000 (driver 1062) | sql_sha1=27af029d7e3989d107f1d2d0287a62149321af05
+[03-Dec-2026 09:37:38 Asia/Singapore] [DB ERROR] PatientManager SQLSTATE 23000 (driver 1062) | sql_sha1=27af029d7e3989d107f1d2d0287a62149321af05
+[03-Dec-2026 09:38:29 Asia/Singapore] [DB ERROR] PatientManager SQLSTATE 23000 (driver 1062) | sql_sha1=27af029d7e3989d107f1d2d0287a62149321af05
+[03-Dec-2026 09:38:42 Asia/Singapore] [DB ERROR] PatientManager SQLSTATE 23000 (driver 1062) | sql_sha1=27af029d7e3989d107f1d2d0287a62149321af05
+[03-Dec-2026 09:41:19 Asia/Singapore] [DB ERROR] PatientManager SQLSTATE 23000 (driver 1062) | sql_sha1=27af029d7e3989d107f1d2d0287a62149321af05
+[03-Dec-2026 12:12:10 Asia/Singapore] [DB ERROR] Connection failed (SQLSTATE 2002)
+[03-Dec-2026 12:12:10 Asia/Singapore] [API ERROR] RuntimeException route=invoices.index request_id=17c0e8c74ae1b449

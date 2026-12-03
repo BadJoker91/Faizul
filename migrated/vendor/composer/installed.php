@@ -3,7 +3,7 @@
         'name' => 'medcare/crm',
         'pretty_version' => 'dev-main',
         'version' => 'dev-main',
-        'reference' => 'b0588908729f76422f75c58117335ab3c1c9038e',
+        'reference' => '5a91009e25c241624d3c5d19ff65673b8a4cddb6',
         'type' => 'project',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -22,7 +22,7 @@
         'medcare/crm' => array(
             'pretty_version' => 'dev-main',
             'version' => 'dev-main',
-            'reference' => 'b0588908729f76422f75c58117335ab3c1c9038e',
+            'reference' => '5a91009e25c241624d3c5d19ff65673b8a4cddb6',
             'type' => 'project',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

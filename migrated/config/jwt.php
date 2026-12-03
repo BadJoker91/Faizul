@@ -30,12 +30,14 @@ use Firebase\JWT\Key;
  *
  * Verification (JWT::decode with a Key pinned to HS256) rejects any other alg (including
  * "none"), a bad signature, malformed tokens, nbf / iat in the future and exp in the past.
- * This file then also rejects a wrong iss / aud and a non-positive sub / tid.
+ * This file then also rejects a wrong iss / aud, a non-positive sub / tid, and a token
+ * missing any of exp / nbf / iat / jti.
  *
  * Public API:
  *   jwt_issue_for_user(int $userId, int $tenantId, string $role): array{token: string, expires: int}
  *   jwt_verify(string $token): ?array            claims, or null when invalid / expired
  *   jwt_token_from_request(): ?string            cookie first, then Bearer header
+ *   jwt_bearer_token_from_request(): ?string     Bearer header only (API gateway)
  *   jwt_set_cookie(string $token, int $expires): void
  *   jwt_clear_cookie(): void
  */
@@ -158,9 +160,14 @@ function jwt_verify(string $token): ?array
 
     $claims = (array) $decoded;
 
+    // Every claim jwt_issue_for_user() writes must be present: the library only checks
+    // nbf / iat / exp when they exist, so a token without them must not pass.
     $valid = ($claims['iss'] ?? null) === JWT_ISSUER
         && ($claims['aud'] ?? null) === JWT_AUDIENCE
-        && is_int($claims['exp'] ?? null)
+        && is_int($claims['exp'] ?? null) && $claims['exp'] > time() - JWT_CLOCK_LEEWAY
+        && is_int($claims['nbf'] ?? null)
+        && is_int($claims['iat'] ?? null)
+        && is_string($claims['jti'] ?? null) && $claims['jti'] !== ''
         && is_int($claims['sub'] ?? null) && $claims['sub'] > 0
         && is_int($claims['tid'] ?? null) && $claims['tid'] > 0
         && is_string($claims['role'] ?? null);
@@ -178,6 +185,16 @@ function jwt_token_from_request(): ?string
         return $cookie;
     }
 
+    return jwt_bearer_token_from_request();
+}
+
+/**
+ * The raw token from an "Authorization: Bearer <token>" header only (never the cookie).
+ * Used by the API gateway: ignoring the cookie means a browser cannot be made to send
+ * an authenticated API request from another site (no ambient credentials, no CSRF).
+ */
+function jwt_bearer_token_from_request(): ?string
+{
     $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null;
     if (is_string($authorization) && preg_match('/^Bearer\s+(\S+)$/i', trim($authorization), $m) === 1) {
         return $m[1];

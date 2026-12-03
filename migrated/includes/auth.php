@@ -34,12 +34,22 @@ declare(strict_types=1);
  *
  * Public function names, the session keys they write, and the call shapes used by
  * public/*.php are unchanged. New: auth_check(), auth_logout().
+ *
+ * API gateway (public/api.php, routes/api.php):
+ *  - auth_verify_credentials() holds the credential check that authenticate_user() used
+ *    to do inline; authenticate_user() now calls it and keeps its session / cookie logic.
+ *  - auth_api_login(): the login endpoint, the only API call without a token. Returns the
+ *    JWT in the response body; no session, no cookie.
+ *  - auth_api_user(): every other API call. Bearer header only, stateless, account
+ *    re-checked (active, same tenant) on each request.
  */
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/jwt.php';
 
-if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+// The API gateway is stateless (Bearer JWT only): it defines MEDCARE_STATELESS before
+// loading this file so no session or session cookie is created for API calls.
+if (!defined('MEDCARE_STATELESS') && session_status() === PHP_SESSION_NONE && !headers_sent()) {
     session_start();
 }
 
@@ -54,7 +64,7 @@ const AUTH_PASSWORD_OPTIONS = ['cost' => 12];
 const AUTH_TIMING_DUMMY_HASH = '$2y$12$dkXxes5G8Ywe8RrMOlXzMuRVcErVmx5mrOBq4EWmze2dEiGzvsFy.';
 
 /**
- * Check credentials and start an authenticated session.
+ * Check credentials and start an authenticated session (browser pages).
  *
  * Parameters are `mixed` on purpose: callers pass raw $_POST values, which can be
  * missing (null) or arrays (username[]=...). Anything that is not a non-empty
@@ -62,59 +72,12 @@ const AUTH_TIMING_DUMMY_HASH = '$2y$12$dkXxes5G8Ywe8RrMOlXzMuRVcErVmx5mrOBq4EWmz
  */
 function authenticate_user(mixed $username, mixed $password): bool
 {
-    if (!is_string($username) || !is_string($password) || $username === '' || $password === '') {
+    $user = auth_verify_credentials($username, $password);
+    if ($user === null) {
         return false;
     }
 
-    try {
-        $user = db_fetch_one(
-            'SELECT id, tenant_id, username, full_name, role, password_hash '
-            . 'FROM users '
-            . 'WHERE username = :username AND is_active = 1 '
-            . 'LIMIT 1',
-            ['username' => $username]
-        );
-
-        if ($user === null) {
-            password_verify($password, AUTH_TIMING_DUMMY_HASH); // equalise timing; result ignored
-            return false;
-        }
-
-        $storedHash = (string) $user['password_hash'];
-        $legacyMd5  = is_legacy_md5_hash($storedHash);
-
-        if ($legacyMd5) {
-            password_verify($password, AUTH_TIMING_DUMMY_HASH); // equalise timing; result ignored
-            $valid = verify_legacy_md5_password($password, $storedHash);
-        } else {
-            $valid = password_verify($password, $storedHash);
-        }
-
-        if (!$valid) {
-            return false;
-        }
-
-        $userId = (int) $user['id'];
-
-        // Replace a legacy MD5 hash (or any hash that differs from the bcrypt cost-12 policy) with a bcrypt hash
-        // of the same password, and record the login, in one statement.
-        if ($legacyMd5 || password_needs_rehash($storedHash, AUTH_PASSWORD_ALGO, AUTH_PASSWORD_OPTIONS)) {
-            db_execute(
-                'UPDATE users SET password_hash = :hash, last_login = NOW() WHERE id = :id',
-                [
-                    'hash' => password_hash($password, AUTH_PASSWORD_ALGO, AUTH_PASSWORD_OPTIONS),
-                    'id'   => $userId,
-                ]
-            );
-        } else {
-            db_execute('UPDATE users SET last_login = NOW() WHERE id = :id', ['id' => $userId]);
-        }
-    } catch (PDOException $e) {
-        // Log only the SQLSTATE: never the username, password or SQL text (CLAUDE.md rule 2).
-        error_log('[AUTH ERROR] Login query failed (SQLSTATE ' . (string) $e->getCode() . ')');
-
-        return false;
-    }
+    $userId = (int) $user['id'];
 
     // Issue the JWT before touching the session: if it cannot be created (e.g. JWT_SECRET
     // missing), the login fails closed instead of leaving a session without a token.
@@ -139,6 +102,154 @@ function authenticate_user(mixed $username, mixed $password): bool
     $_SESSION['role']      = (string) $user['role'];
 
     return true;
+}
+
+/**
+ * Verify a username / password pair. Shared by the login page and the API gateway.
+ *
+ * On success the login is recorded (last_login) and a legacy MD5 hash, or any hash that
+ * differs from the bcrypt cost-12 policy, is replaced by a bcrypt hash of the same password.
+ * Touches neither the session nor any cookie.
+ *
+ * @return array{id: int|string, tenant_id: int|string, username: string, full_name: string, role: string}|null
+ *         the users row (without password_hash), or null when the credentials are rejected
+ */
+function auth_verify_credentials(mixed $username, mixed $password): ?array
+{
+    if (!is_string($username) || !is_string($password) || $username === '' || $password === '') {
+        return null;
+    }
+
+    try {
+        $user = db_fetch_one(
+            'SELECT id, tenant_id, username, full_name, role, password_hash '
+            . 'FROM users '
+            . 'WHERE username = :username AND is_active = 1 '
+            . 'LIMIT 1',
+            ['username' => $username]
+        );
+
+        if ($user === null) {
+            password_verify($password, AUTH_TIMING_DUMMY_HASH); // equalise timing; result ignored
+            return null;
+        }
+
+        $storedHash = (string) $user['password_hash'];
+        $legacyMd5  = is_legacy_md5_hash($storedHash);
+
+        if ($legacyMd5) {
+            password_verify($password, AUTH_TIMING_DUMMY_HASH); // equalise timing; result ignored
+            $valid = verify_legacy_md5_password($password, $storedHash);
+        } else {
+            $valid = password_verify($password, $storedHash);
+        }
+
+        if (!$valid) {
+            return null;
+        }
+
+        $userId = (int) $user['id'];
+
+        // Replace a legacy MD5 hash (or any hash that differs from the bcrypt cost-12 policy) with a bcrypt hash
+        // of the same password, and record the login, in one statement.
+        if ($legacyMd5 || password_needs_rehash($storedHash, AUTH_PASSWORD_ALGO, AUTH_PASSWORD_OPTIONS)) {
+            db_execute(
+                'UPDATE users SET password_hash = :hash, last_login = NOW() WHERE id = :id',
+                [
+                    'hash' => password_hash($password, AUTH_PASSWORD_ALGO, AUTH_PASSWORD_OPTIONS),
+                    'id'   => $userId,
+                ]
+            );
+        } else {
+            db_execute('UPDATE users SET last_login = NOW() WHERE id = :id', ['id' => $userId]);
+        }
+    } catch (PDOException $e) {
+        // Log only the SQLSTATE: never the username, password or SQL text (CLAUDE.md rule 2).
+        error_log('[AUTH ERROR] Login query failed (SQLSTATE ' . (string) $e->getCode() . ')');
+
+        return null;
+    }
+
+    unset($user['password_hash']);
+
+    return $user;
+}
+
+/**
+ * API login (the only API call that needs no token): verify the credentials and issue a
+ * JWT that is returned to the caller in the response body. Stateless: no session is
+ * started and no cookie is set; the client sends the token back as "Authorization: Bearer".
+ *
+ * @return array{token: string, expires: int, user: array{id: int, tenant_id: int, username: string, full_name: string, role: string}}|null
+ *         null when the credentials are rejected
+ * @throws RuntimeException when the token cannot be issued (missing library / JWT_SECRET)
+ */
+function auth_api_login(mixed $username, mixed $password): ?array
+{
+    $user = auth_verify_credentials($username, $password);
+    if ($user === null) {
+        return null;
+    }
+
+    $principal = auth_principal_from_row($user);
+    $jwt       = jwt_issue_for_user($principal['id'], $principal['tenant_id'], $principal['role']);
+
+    return ['token' => $jwt['token'], 'expires' => $jwt['expires'], 'user' => $principal];
+}
+
+/**
+ * Stateless API authentication: the caller of this request, from a valid Bearer JWT.
+ *
+ * Only the Authorization header is read (never the cookie, so no CSRF), and no session is
+ * used. The account is re-checked on every call (same id AND tenant, still active), so a
+ * disabled user loses API access at once instead of when the token expires.
+ *
+ * @return array{id: int, tenant_id: int, username: string, full_name: string, role: string, exp: int}|null
+ *         null when the token is missing, invalid, expired or the account is no longer active
+ * @throws RuntimeException when the database cannot be reached (PDOException / CircuitOpenException)
+ */
+function auth_api_user(): ?array
+{
+    $token  = jwt_bearer_token_from_request();
+    $claims = $token === null ? null : jwt_verify($token);
+
+    if ($claims === null) {
+        return null;
+    }
+
+    $user = db_fetch_one(
+        'SELECT id, tenant_id, username, full_name, role '
+        . 'FROM users '
+        . 'WHERE id = :id AND tenant_id = :tenant_id AND is_active = 1 '
+        . 'LIMIT 1',
+        ['id' => (int) $claims['sub'], 'tenant_id' => (int) $claims['tid']]
+    );
+
+    if ($user === null) {
+        return null;
+    }
+
+    // sub / tid / role are signed, so the token's role is authoritative (as in auth_check()).
+    $principal         = auth_principal_from_row($user);
+    $principal['role'] = (string) $claims['role'];
+    $principal['exp']  = (int) $claims['exp'];
+
+    return $principal;
+}
+
+/**
+ * @param array<string, mixed> $row a users row
+ * @return array{id: int, tenant_id: int, username: string, full_name: string, role: string}
+ */
+function auth_principal_from_row(array $row): array
+{
+    return [
+        'id'        => (int) $row['id'],
+        'tenant_id' => (int) $row['tenant_id'],
+        'username'  => (string) $row['username'],
+        'full_name' => (string) $row['full_name'],
+        'role'      => (string) $row['role'],
+    ];
 }
 
 /**

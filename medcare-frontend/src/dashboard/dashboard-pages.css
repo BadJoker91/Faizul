@@ -1,0 +1,400 @@
+/* =====================================================================
+   MedCare dashboard pages — additions on top of src/dashboard.css.
+   Only what the vx-* stylesheet does not have (tables, forms, page grid,
+   chart colours). Every class starts with "mc-" and uses the vx tokens,
+   so light / dark mode keep working.
+   ===================================================================== */
+
+/* ---- Chart series (validated reference palette, light + dark steps) ---- */
+:root {
+  --mc-series-1: #257de0;
+  --mc-series-2: #00b894;
+  --mc-danger-soft: #fdecec;
+  --mc-danger-text: #b4232a;
+}
+
+:root[data-theme='dark'] {
+  --mc-series-1: #338ced;
+  --mc-series-2: #00a888;
+  --mc-danger-soft: #3a1a1c;
+  --mc-danger-text: #ff9ea2;
+}
+
+/* ---- Page layout ---- */
+.mc-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vx-gap);
+  padding-top: var(--vx-content-pad);
+}
+
+.mc-page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.mc-page-title {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--vx-text);
+}
+
+.mc-page-desc {
+  margin: 6px 0 0;
+  color: var(--vx-text-muted);
+  font-size: 13px;
+}
+
+.mc-page-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mc-grid {
+  display: grid;
+  gap: var(--vx-gap);
+}
+
+.mc-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.mc-grid--2-1 {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.mc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vx-gap);
+}
+
+.mc-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--vx-gap);
+}
+
+/* ---- Panel ---- */
+.mc-panel {
+  padding: 18px;
+  min-width: 0;
+}
+
+.mc-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.mc-panel__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--vx-text);
+}
+
+.mc-panel__desc {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--vx-text-muted);
+}
+
+.mc-panel__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---- Table ---- */
+.mc-table-wrap {
+  overflow-x: auto;
+}
+
+.mc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.mc-table th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--vx-text-muted);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--vx-border);
+  white-space: nowrap;
+}
+
+.mc-table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--vx-border);
+  color: var(--vx-text-2);
+  vertical-align: middle;
+}
+
+.mc-table tbody tr:hover {
+  background: var(--vx-surface-2);
+}
+
+.mc-table .mc-row--active {
+  background: var(--vx-primary-soft);
+}
+
+.mc-table__empty {
+  text-align: center;
+  color: var(--vx-text-muted);
+  padding: 28px 12px;
+}
+
+.mc-right {
+  text-align: right !important;
+}
+
+.mc-sub {
+  display: block;
+  font-size: 11.5px;
+  color: var(--vx-text-faint);
+}
+
+.mc-link {
+  color: var(--vx-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.mc-link:hover {
+  text-decoration: underline;
+}
+
+.mc-chip--danger {
+  background: var(--mc-danger-soft);
+  color: var(--mc-danger-text);
+}
+
+.mc-btn-sm {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* ---- Toolbar / filters ---- */
+.mc-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mc-toolbar__search {
+  min-width: 220px;
+}
+
+.mc-toolbar__date {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mc-toolbar__label {
+  font-size: 12px;
+  color: var(--vx-text-muted);
+}
+
+.mc-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.mc-tab {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--vx-border);
+  border-radius: var(--vx-radius-pill);
+  background: var(--vx-surface);
+  color: var(--vx-text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.mc-tab:hover {
+  background: var(--vx-surface-2);
+}
+
+.mc-tab--active {
+  border-color: var(--vx-primary);
+  background: var(--vx-primary-soft);
+  color: var(--vx-primary-soft-text);
+  font-weight: 600;
+}
+
+/* ---- Forms ---- */
+.mc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mc-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.mc-form__full {
+  grid-column: 1 / -1;
+}
+
+.mc-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mc-textarea {
+  height: auto;
+  padding-top: 8px;
+  resize: vertical;
+}
+
+.mc-field__hint {
+  font-size: 11.5px;
+  color: var(--vx-text-faint);
+}
+
+.mc-success {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--vx-radius);
+  background: var(--vx-green-soft);
+  color: var(--vx-green-text);
+  font-size: 13px;
+}
+
+/* ---- Detail lists ---- */
+.mc-detail__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.mc-detail {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+}
+
+.mc-detail__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--vx-border);
+  font-size: 13px;
+}
+
+.mc-detail__row dt {
+  color: var(--vx-text-muted);
+}
+
+.mc-detail__row dd {
+  margin: 0;
+  color: var(--vx-text);
+  text-align: right;
+}
+
+.mc-breakdown {
+  grid-template-columns: 1fr;
+}
+
+.mc-breakdown__total {
+  border-bottom: 0;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+/* ---- Charts ---- */
+.mc-chart {
+  width: 100%;
+  min-width: 0;
+}
+
+.mc-chart-empty {
+  margin: 0;
+  padding: 32px 0;
+  text-align: center;
+  color: var(--vx-text-muted);
+  font-size: 13px;
+}
+
+.mc-meter {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mc-meter__legend {
+  margin: 6px 0 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mc-meter__legend dt {
+  font-size: 12px;
+  color: var(--vx-text-muted);
+}
+
+.mc-meter__legend dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+  color: var(--vx-text);
+}
+
+/* ---- Brand image (logo file instead of the "VX" text tile) ---- */
+.mc-brand-img {
+  object-fit: contain;
+  background: transparent;
+}
+
+.mc-login-logo {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+/* ---- Responsive ---- */
+@media (max-width: 1280px) {
+  .mc-grid--2-1 {
+    grid-template-columns: 1fr;
+  }
+  .mc-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .mc-grid--2,
+  .mc-kpis,
+  .mc-form__grid,
+  .mc-detail,
+  .mc-meter__legend {
+    grid-template-columns: 1fr;
+  }
+}

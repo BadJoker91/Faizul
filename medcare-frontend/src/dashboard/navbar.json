@@ -1,0 +1,64 @@
+{
+  "sections": [
+    {
+      "id": "clinic",
+      "label": "Clinic",
+      "items": [
+        {
+          "id": "dashboard",
+          "label": "Dashboard",
+          "icon": "layout-dashboard",
+          "route": "web.home",
+          "children": [
+            { "id": "dashboard.overview", "label": "Overview", "path": "/" }
+          ]
+        },
+        {
+          "id": "patients",
+          "label": "Patients",
+          "icon": "users",
+          "route": "web.patients",
+          "children": [
+            { "id": "patients.directory", "label": "Directory", "path": "/patients" },
+            { "id": "patients.new", "label": "Register patient", "path": "/patients/new" }
+          ]
+        },
+        {
+          "id": "appointments",
+          "label": "Appointments",
+          "icon": "calendar",
+          "route": "web.appointments",
+          "children": [
+            { "id": "appointments.list", "label": "Schedule", "path": "/appointments" },
+            { "id": "appointments.new", "label": "Book appointment", "path": "/appointments/new" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "finance",
+      "label": "Finance",
+      "items": [
+        {
+          "id": "billing",
+          "label": "Billing",
+          "icon": "receipt",
+          "route": "web.billing",
+          "children": [
+            { "id": "billing.invoices", "label": "Invoices", "path": "/billing" },
+            { "id": "billing.preview", "label": "Total preview", "path": "/billing/preview" }
+          ]
+        },
+        {
+          "id": "reports",
+          "label": "Reports",
+          "icon": "bar-chart",
+          "route": "web.reports",
+          "children": [
+            { "id": "reports.revenue", "label": "Revenue by doctor", "path": "/reports" }
+          ]
+        }
+      ]
+    }
+  ]
+}

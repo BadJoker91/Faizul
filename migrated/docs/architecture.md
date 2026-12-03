@@ -89,6 +89,40 @@ Each clinic is isolated by a `tenant_id` stored in `$_SESSION['tenant_id']` at l
 - Fail open: `publish()` never throws; it returns `false` if the broker is down. The database write it follows has already committed.
 - Every event carries `tenant_id`; payloads hold identifiers only — never card numbers, `national_id`, names, contact details or other patient data.
 
+## API Gateway (`public/api.php`, `routes/`)
+A JSON API in front of the same application layer the pages use. The pages in `public/` are unchanged and keep their session + JWT-cookie login.
+
+- `routes/routes.php` — the single route table: `web` (the pages above, listed for reference; served directly by PHP, unchanged) and `api` (gateway routes).
+- `routes/api.php` — handlers that link each API route to `PatientManager`, `BillingManager`, `AppointmentManager`, `ReportService`, `calculate_invoice_total()` and `includes/auth.php`. No SQL of their own.
+- `classes/Api/` — `ApiGateway` (CORS, Bearer-JWT middleware, error mapping), `ApiRouter`, `ApiRequest`, `ApiResponse`, `ApiException`.
+- `classes/AppointmentManager.php`, `classes/ReportService.php` — the SQL of `appointments.php` / `reports.php` as classes for the API (the pages still use their inline copy).
+- `routes/server.php` — router for `composer start:api`: `/api/*` → gateway; every other request is left to PHP exactly as with `composer start`.
+
+URLs: `/api/...` (`composer start:api`, or a web-server rewrite of `/api/*` to `public/api.php`) or `/api.php/...` (no rewrite).
+
+| Method | Path | Auth | Backed by |
+|---|---|---|---|
+| GET | `/api/health` | public | — |
+| POST | `/api/auth/login` | public | `auth_api_login()` |
+| GET | `/api/auth/me` | JWT | token claims + `users` |
+| POST | `/api/auth/refresh` | JWT | `jwt_issue_for_user()` |
+| GET | `/api/patients?q=&status=` | JWT | `PatientManager::searchPatients()` |
+| POST | `/api/patients` | JWT | `PatientManager::createPatient()` |
+| GET | `/api/patients/{id}` | JWT | `PatientManager::getPatientById()` (national_id, policy no. masked) |
+| GET | `/api/appointments?status=` | JWT | `AppointmentManager::listAppointments()` |
+| POST | `/api/appointments` | JWT | `AppointmentManager::schedule()` |
+| GET | `/api/invoices?status=` | JWT | `BillingManager::listInvoices()` |
+| POST | `/api/invoices/preview-total` | JWT | `calculate_invoice_total()` |
+| POST | `/api/invoices/{id}/payments` | JWT | `BillingManager::recordPayment()` (card reduced to last 4) |
+| GET | `/api/reports/revenue?from=&to=&format=json\|csv` | JWT | `ReportService::revenueByDoctor()` |
+
+Security:
+- Login returns `{"data": {"access_token", "token_type": "Bearer", "expires_in", ...}}`. Every other non-public route needs `Authorization: Bearer <token>`. The API never reads the cookie (no CSRF) and never starts a session (`MEDCARE_STATELESS`).
+- Each call re-checks the account (`id` + `tenant_id`, `is_active = 1`); the tenant always comes from the token.
+- Errors are `{"error": {"code", "message"}}` with generic 500/503 text; logs hold the exception class, SQLSTATE, route name and `X-Request-Id` only.
+- Responses are `Cache-Control: no-store`, `nosniff`, `frame-ancestors 'none'`. Bodies are capped at 1 MiB.
+- `API_CORS_ORIGINS` (comma-separated, optional) enables CORS for listed browser origins; credentials are never allowed.
+
 ## Critical Compliance & Security Boundaries
 1. **Multi-Tenant Isolation**: Every query on `patients`, `appointments`, `invoices`, `payments`, and `audit_logs` MUST scope strictly to the authenticated `tenant_id`, with proper parentheses around `OR` conditions. Cache keys and events are tenant-scoped as well.
 2. **PCI DSS & PII**: Patient `national_id`, DOB, clinical notes, and payment card details MUST NEVER be logged in plain text or pasted into external AI prompts, embeddings, test outputs or chat logs. Logger calls that dump raw payloads must be fixed.
@@ -97,7 +131,8 @@ Each clinic is isolated by a `tenant_id` stored in `$_SESSION['tenant_id']` at l
 
 ## Run & Test
 ```
-composer start             # pre-launch gate (tests/tests.php), then php -S localhost:8083 -t public
+composer start             # php -S localhost:8083 -t public (frontend, unchanged; API at /api.php/...)
+composer start:api         # same, plus the /api/... gateway URLs (routes/server.php)
 composer test:gate         # gate only: platform, .env, DB connection, schema, unit + integration suites; exit 0 = safe to launch
 composer test              # phpunit
 composer test:unit         # phpunit --testsuite unit
